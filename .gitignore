@@ -6,6 +6,9 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+VaultDrop_Phase3_Observability_Manual.pdf
+VaultDrop_Phase4_Kubernetes_Manual.pdf
+
 
 node_modules
 dist
