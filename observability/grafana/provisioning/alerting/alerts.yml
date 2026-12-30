@@ -1,0 +1,53 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: vaultdrop-siem-alerts
+    folder: VaultDrop
+    interval: 15s
+    rules:
+      - uid: vaultdrop_high_severity_spike
+        title: High Severity SIEM Attack Spike
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 120
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: sum(increase(vaultdrop_security_events_total{severity="HIGH"}[1m])) or vector(0)
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    params: [2]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [C]
+                  reducer:
+                    type: last
+              refId: C
+        noDataState: OK
+        execErrState: OK
+        for: 0s
+        annotations:
+          summary: "VaultDrop detected >2 HIGH severity security events in 1 minute (PIN brute-force, JWT tampering, or rate-limit flood)."
+        labels:
+          severity: critical
+          app: vaultdrop

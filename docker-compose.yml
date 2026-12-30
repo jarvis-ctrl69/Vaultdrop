@@ -1,0 +1,107 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: vaultdrop-redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - vaultdrop-net
+
+  vaultdrop-api:
+    build: ./backend
+    container_name: vaultdrop-api
+    environment:
+      - PORT=5000
+      - REDIS_URL=redis://redis:6379
+      - POD_NAME=compose-vaultdrop-api
+      - NODE_NAME=docker-compose
+      - RATE_LIMIT_MAX=120
+      - ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      - JWT_SECRET=vaultdrop_compose_jwt_secret_2026
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vaultdrop-net
+
+  vaultdrop-web:
+    build: .
+    container_name: vaultdrop-web
+    ports:
+      - "8085:80"
+    depends_on:
+      vaultdrop-api:
+        condition: service_healthy
+    networks:
+      - vaultdrop-net
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    container_name: vaultdrop-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - vaultdrop-api
+    networks:
+      - vaultdrop-net
+
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: vaultdrop-loki
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/loki-config.yml
+    volumes:
+      - ./observability/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki-data:/loki
+    networks:
+      - vaultdrop-net
+
+  promtail:
+    image: grafana/promtail:3.3.2
+    container_name: vaultdrop-promtail
+    command: -config.file=/etc/promtail/promtail-config.yml
+    volumes:
+      - ./observability/promtail-config.yml:/etc/promtail/promtail-config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+    networks:
+      - vaultdrop-net
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: vaultdrop-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+    networks:
+      - vaultdrop-net
+
+volumes:
+  loki-data:
+  grafana-data:
+
+networks:
+  vaultdrop-net:
+    driver: bridge
