@@ -4,7 +4,7 @@ groups:
   - orgId: 1
     name: vaultdrop-siem-alerts
     folder: VaultDrop
-    interval: 15s
+    interval: 10s
     rules:
       - uid: vaultdrop_high_severity_spike
         title: High Severity SIEM Attack Spike
